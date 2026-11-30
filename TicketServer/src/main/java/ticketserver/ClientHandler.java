@@ -1,0 +1,219 @@
+package ticketserver;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.util.List;
+
+public class ClientHandler implements Runnable {
+    private Socket socket;
+    private int clientId;
+    private Database database;
+    private ClientRegistry registry;
+    private BufferedReader in;
+    private PrintWriter out;
+    private int userId = -1;
+    private String username;
+
+    public ClientHandler(Socket socket, int clientId, Database database, ClientRegistry registry) {
+        this.socket = socket;
+        this.clientId = clientId;
+        this.database = database;
+        this.registry = registry;
+    }
+
+    public int getClientId() {
+        return clientId;
+    }
+
+    @Override
+    public void run() {
+        String reason = "disconnected";
+        try {
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+            out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
+            boolean keepGoing = true;
+            while (keepGoing) {
+                String line = in.readLine();
+                if (line == null) {
+                    keepGoing = false;
+                } else {
+                    keepGoing = handleLine(line);
+                }
+            }
+        } catch (IOException e) {
+            reason = "connection lost (" + e.getMessage() + ")";
+        } finally {
+            registry.remove(this);
+            closeSocket();
+            log(reason + ", " + registry.count() + " client(s) connected");
+        }
+    }
+
+    public synchronized void sendMessage(String message) {
+        if (out != null) {
+            out.println(message);
+        }
+    }
+
+    private boolean handleLine(String line) {
+        String[] parts = Protocol.splitFields(line);
+        String command = parts[0];
+        logRequest(parts);
+        if (command.equals(Protocol.QUIT)) {
+            return false;
+        }
+        sendMessage(buildReply(command, parts));
+        return true;
+    }
+
+    private String buildReply(String command, String[] parts) {
+        try {
+            if (command.equals(Protocol.REGISTER)) {
+                return handleRegister(parts);
+            } else if (command.equals(Protocol.LOGIN)) {
+                return handleLogin(parts);
+            } else if (command.equals(Protocol.GET_EVENTS)) {
+                return handleGetEvents();
+            } else if (command.equals(Protocol.GET_SEATS)) {
+                return handleGetSeats(parts);
+            } else if (command.equals(Protocol.LOGOUT)) {
+                return handleLogout();
+            } else {
+                return error("Unknown command");
+            }
+        } catch (SQLException e) {
+            log("database error: " + e.getMessage());
+            return error("Database error");
+        }
+    }
+
+    private String handleRegister(String[] parts) throws SQLException {
+        if (parts.length != 3) {
+            return error("Usage: REGISTER|username|password");
+        }
+        String newUsername = parts[1];
+        String password = parts[2];
+        String problem = checkCredentials(newUsername, password);
+        if (problem != null) {
+            return error(problem);
+        }
+        if (database.registerUser(newUsername, password)) {
+            return Protocol.join(Protocol.OK, Protocol.REGISTERED);
+        }
+        return error("Username already taken");
+    }
+
+    private String handleLogin(String[] parts) throws SQLException {
+        if (parts.length != 3) {
+            return error("Usage: LOGIN|username|password");
+        }
+        String problem = checkCredentials(parts[1], parts[2]);
+        if (problem != null) {
+            return error(problem);
+        }
+        int id = database.login(parts[1], parts[2]);
+        if (id == -1) {
+            return error("Wrong username or password");
+        }
+        userId = id;
+        username = parts[1];
+        return Protocol.join(Protocol.OK, Protocol.LOGGED_IN, String.valueOf(userId), username);
+    }
+
+    private String handleGetEvents() throws SQLException {
+        List<Event> events = database.getEvents();
+        StringBuilder list = new StringBuilder();
+        for (int i = 0; i < events.size(); i++) {
+            if (i > 0) {
+                list.append(Protocol.LIST_SEPARATOR);
+            }
+            list.append(events.get(i).toProtocolString());
+        }
+        return Protocol.join(Protocol.EVENTS, list.toString());
+    }
+
+    private String handleGetSeats(String[] parts) throws SQLException {
+        if (parts.length != 2) {
+            return error("Usage: GET_SEATS|eventId");
+        }
+        int eventId;
+        try {
+            eventId = Integer.parseInt(parts[1]);
+        } catch (NumberFormatException e) {
+            return error("Event id must be a number");
+        }
+        List<Seat> seats = database.getSeats(eventId);
+        if (seats.isEmpty()) {
+            return error("Event not found");
+        }
+        StringBuilder list = new StringBuilder();
+        for (int i = 0; i < seats.size(); i++) {
+            if (i > 0) {
+                list.append(Protocol.LIST_SEPARATOR);
+            }
+            list.append(seats.get(i).toProtocolString());
+        }
+        return Protocol.join(Protocol.SEATS, String.valueOf(eventId), list.toString());
+    }
+
+    private String handleLogout() {
+        userId = -1;
+        username = null;
+        return Protocol.join(Protocol.OK, Protocol.LOGGED_OUT);
+    }
+
+    private String checkCredentials(String name, String password) {
+        if (name.isEmpty() || password.isEmpty()) {
+            return "Username and password cannot be empty";
+        }
+        if (hasReservedCharacter(name) || hasReservedCharacter(password)) {
+            return "Username and password cannot contain | ; or ,";
+        }
+        return null;
+    }
+
+    private boolean hasReservedCharacter(String text) {
+        return text.contains(Protocol.FIELD_SEPARATOR)
+                || text.contains(Protocol.LIST_SEPARATOR)
+                || text.contains(Protocol.ITEM_SEPARATOR);
+    }
+
+    private String error(String message) {
+        return Protocol.join(Protocol.ERROR, message);
+    }
+
+    private void logRequest(String[] parts) {
+        String command = parts[0];
+        if (command.equals(Protocol.REGISTER) || command.equals(Protocol.LOGIN)) {
+            String name = "";
+            if (parts.length > 1) {
+                name = parts[1];
+            }
+            log("-> " + command + " " + name);
+        } else {
+            log("-> " + Protocol.join(parts));
+        }
+    }
+
+    private void log(String message) {
+        String who = "Client " + clientId + " " + socket.getInetAddress();
+        if (username != null) {
+            who = who + " (" + username + ")";
+        }
+        ServerLog.log(who + " " + message);
+    }
+
+    private void closeSocket() {
+        try {
+            socket.close();
+        } catch (IOException e) {
+            log("error closing socket: " + e.getMessage());
+        }
+    }
+}

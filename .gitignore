@@ -1,0 +1,13 @@
+target/
+out/
+*.class
+
+*.db-journal
+
+.idea/
+*.iml
+.vscode/
+
+.DS_Store
+Thumbs.db
+desktop.ini
