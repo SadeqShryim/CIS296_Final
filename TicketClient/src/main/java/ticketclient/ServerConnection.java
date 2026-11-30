@@ -1,0 +1,114 @@
+package ticketclient;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+public class ServerConnection {
+    private static final int CONNECT_TIMEOUT_MILLIS = 5000;
+
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+
+    public void connect(String host, int port) throws IOException {
+        socket = new Socket();
+        socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MILLIS);
+        in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+        out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
+    }
+
+    public boolean isConnected() {
+        return socket != null && socket.isConnected() && !socket.isClosed();
+    }
+
+    public void close() {
+        if (!isConnected()) {
+            return;
+        }
+        out.println(Protocol.QUIT);
+        try {
+            socket.close();
+        } catch (IOException e) {
+            System.out.println("Error closing connection: " + e.getMessage());
+        }
+    }
+
+    public synchronized String sendAndReceive(String message) throws IOException {
+        if (!isConnected()) {
+            throw new IOException("Not connected to the server");
+        }
+        out.println(message);
+        String reply = in.readLine();
+        if (reply == null) {
+            throw new IOException("The server closed the connection");
+        }
+        return reply;
+    }
+
+    public String register(String username, String password) throws IOException {
+        return sendAndReceive(Protocol.join(Protocol.REGISTER, username, password));
+    }
+
+    public String login(String username, String password) throws IOException {
+        String reply = sendAndReceive(Protocol.join(Protocol.LOGIN, username, password));
+        String[] parts = Protocol.splitFields(reply);
+        if (parts[0].equals(Protocol.OK) && parts.length == 4) {
+            Session.setLoggedInUser(Integer.parseInt(parts[2]), parts[3]);
+        }
+        return reply;
+    }
+
+    public String logout() throws IOException {
+        String reply = sendAndReceive(Protocol.LOGOUT);
+        Session.clearLoggedInUser();
+        return reply;
+    }
+
+    public List<Event> getEvents() throws IOException {
+        String reply = sendAndReceive(Protocol.GET_EVENTS);
+        String[] parts = Protocol.splitFields(reply);
+        if (!parts[0].equals(Protocol.EVENTS)) {
+            throw new IOException(getErrorMessage(reply));
+        }
+        List<Event> events = new ArrayList<Event>();
+        if (parts.length < 2 || parts[1].isEmpty()) {
+            return events;
+        }
+        for (String item : parts[1].split(Protocol.LIST_SEPARATOR)) {
+            events.add(Event.fromProtocolString(item));
+        }
+        return events;
+    }
+
+    public List<Seat> getSeats(int eventId) throws IOException {
+        String reply = sendAndReceive(Protocol.join(Protocol.GET_SEATS, String.valueOf(eventId)));
+        String[] parts = Protocol.splitFields(reply);
+        if (!parts[0].equals(Protocol.SEATS)) {
+            throw new IOException(getErrorMessage(reply));
+        }
+        List<Seat> seats = new ArrayList<Seat>();
+        if (parts.length < 3 || parts[2].isEmpty()) {
+            return seats;
+        }
+        for (String item : parts[2].split(Protocol.LIST_SEPARATOR)) {
+            seats.add(Seat.fromProtocolString(eventId, item));
+        }
+        return seats;
+    }
+
+    public static String getErrorMessage(String reply) {
+        String prefix = Protocol.ERROR + Protocol.FIELD_SEPARATOR;
+        if (reply.startsWith(prefix)) {
+            return reply.substring(prefix.length());
+        }
+        return reply;
+    }
+}

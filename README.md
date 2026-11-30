@@ -1,0 +1,84 @@
+# Concert Ticket Booking
+
+A concert ticket booking system for CIS 296 (Java Programming, UM-Dearborn), similar to Ticketmaster. A multithreaded Java server keeps events, seats, users and orders in a shared SQLite database, and any number of JavaFX clients connect to it over TCP. Users can register, log in, browse upcoming concerts and see the seat map for each one. Holding seats, buying tickets and live seat updates are added in later days of the project.
+
+## Team
+
+- Sadeq
+- Mahdi
+- Brianna
+
+## How to Run
+
+You need a JDK (11 or newer) and Maven.
+
+1. Start the server:
+
+   ```
+   cd TicketServer
+   mvn compile exec:java
+   ```
+
+   The server listens on port 8000. If `tickets.db` does not exist yet, the server creates it with the sample events and seats.
+
+2. Start the client (in a second terminal):
+
+   ```
+   cd TicketClient
+   mvn clean javafx:run
+   ```
+
+   Leave the server address as `localhost` and click **Connect**.
+
+3. To connect from another laptop: both laptops must be on the same network. On the server laptop, find its IP address (`ipconfig` on Windows, look for the IPv4 Address), then type that address into the client's Server address box. The port is always 8000. Windows Firewall may ask to allow Java the first time the server runs; allow it on private networks.
+
+To run the server against a different database file (for testing), pass the path as an argument:
+
+```
+mvn compile exec:java -Dexec.args="C:/temp/test-copy.db"
+```
+
+## Project Layout
+
+| Folder | What it is |
+|---|---|
+| `TicketServer/` | Plain Java server (no JavaFX). Accepts clients on port 8000 and starts one thread per client. Owns `tickets.db`. |
+| `TicketClient/` | JavaFX + FXML client. Screens use `Session.getConnection()` to talk to the server and `SceneSwitcher.switchTo("some-view.fxml")` to change screens. |
+| `docs/screenshots/` | Screenshots for the progress log. |
+
+## Protocol
+
+Plain text over TCP on port **8000**, one message per line. Fields are separated by `|`. In a list, items are separated by `;` and the fields inside an item by `,`. Usernames and passwords may not contain `|`, `;` or `,`. The constants are in `Protocol.java`, which is identical in both projects.
+
+| Client sends | Success reply | Failure reply |
+|---|---|---|
+| `REGISTER\|username\|password` | `OK\|REGISTERED` | `ERROR\|<message>` |
+| `LOGIN\|username\|password` | `OK\|LOGGED_IN\|<userId>\|<username>` | `ERROR\|<message>` |
+| `GET_EVENTS` | `EVENTS\|<id>,<name>,<venue>,<dateTime>,<priceCents>;...` | `ERROR\|<message>` |
+| `GET_SEATS\|eventId` | `SEATS\|<eventId>\|<seatId>,<row>,<number>,<status>;...` | `ERROR\|<message>` |
+| `LOGOUT` | `OK\|LOGGED_OUT` | |
+| `QUIT` | the server closes the connection | |
+
+- Anything unknown gets `ERROR|Unknown command`.
+- Browsing (`GET_EVENTS`, `GET_SEATS`) works without logging in. Holding and buying will require a login.
+- Seat status values are `AVAILABLE`, `HELD` and `SOLD`.
+- Planned for later days: `HOLD|seatId`, `RELEASE|seatId`, `BUY|seatId`, `MY_ORDERS`, `CANCEL|orderId`, and the server push message `SEAT_UPDATE|eventId|seatId|status`.
+
+## Database
+
+`TicketServer/tickets.db` is committed so the whole team shares the same data. Foreign keys are turned on, and passwords are stored as SHA-256 hashes, never as plain text.
+
+| Table | What it holds |
+|---|---|
+| `users` | `id`, `username` (unique), `password_hash`, `created_at` |
+| `events` | `id`, `name`, `venue`, `event_date` (`yyyy-MM-dd HH:mm`), `price_cents` |
+| `seats` | `id`, `event_id`, `row_label` (A-J), `seat_number` (1-10), `status`, `held_by_user_id`, `hold_expires_at`. Each event has 100 seats. |
+| `orders` | `id`, `user_id`, `seat_id`, `price_cents`, `purchased_at`, `status` (`ACTIVE` by default) |
+
+Seed data: two concerts by fictional artists, *Nova Lights: Midnight Echo Tour* at the Fox Theatre and *The Velvet Satellites Live* at The Fillmore Detroit.
+
+## Progress Log
+
+| Day | Date | Who | What was done | Screenshot |
+|---|---|---|---|---|
+| 1 | Sun Nov 29 2026 | Sadeq | Project foundation: Maven server and client projects, text protocol on port 8000, multithreaded server with one thread per client and a timestamped log, SQLite database with users/events/seats/orders and seed data, client `ServerConnection`/`Session`/`SceneSwitcher` helpers, and a placeholder connect screen. | ![Day 1](docs/screenshots/day01-server.png) |
