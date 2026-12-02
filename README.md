@@ -56,13 +56,17 @@ Plain text over TCP on port **8000**, one message per line. Fields are separated
 | `LOGIN\|username\|password` | `OK\|LOGGED_IN\|<userId>\|<username>` | `ERROR\|<message>` |
 | `GET_EVENTS` | `EVENTS\|<id>,<name>,<venue>,<dateTime>,<priceCents>;...` | `ERROR\|<message>` |
 | `GET_SEATS\|eventId` | `SEATS\|<eventId>\|<seatId>,<row>,<number>,<status>;...` | `ERROR\|<message>` |
+| `HOLD\|seatId` | `OK\|HELD\|<seatId>` | `ERROR\|<message>` |
+| `RELEASE\|seatId` | `OK\|RELEASED\|<seatId>` | `ERROR\|<message>` |
 | `LOGOUT` | `OK\|LOGGED_OUT` | |
 | `QUIT` | the server closes the connection | |
 
 - Anything unknown gets `ERROR|Unknown command`.
-- Browsing (`GET_EVENTS`, `GET_SEATS`) works without logging in. Holding and buying will require a login.
+- Browsing (`GET_EVENTS`, `GET_SEATS`) works without logging in. `HOLD` and `RELEASE` require a login.
 - Seat status values are `AVAILABLE`, `HELD` and `SOLD`.
-- Planned for later days: `HOLD|seatId`, `RELEASE|seatId`, `BUY|seatId`, `MY_ORDERS`, `CANCEL|orderId`, and the server push message `SEAT_UPDATE|eventId|seatId|status`.
+- `HOLD` fails if the seat doesn't exist or isn't `AVAILABLE`. A successful hold sets the seat to `HELD`, records the holding user, and expires automatically after 2 minutes.
+- `RELEASE` fails if the seat doesn't exist, isn't currently `HELD`, or is held by a different user.
+- Planned for later days: `BUY|seatId`, `MY_ORDERS`, `CANCEL|orderId`, and the server push message `SEAT_UPDATE|eventId|seatId|status`.
 
 ## Database
 
@@ -82,3 +86,4 @@ Seed data: two concerts by fictional artists, *Nova Lights: Midnight Echo Tour* 
 | Day | Date | Who | What was done | Screenshot |
 |---|---|---|---|---|
 | 1 | Sun Nov 29 2026 | Sadeq | Project foundation: Maven server and client projects, text protocol on port 8000, multithreaded server with one thread per client and a timestamped log, SQLite database with users/events/seats/orders and seed data, client `ServerConnection`/`Session`/`SceneSwitcher` helpers, and a placeholder connect screen. | ![Day 1](docs/screenshots/day01-server.png) |
+| 3 | Tue Dec 1 2026 | Mahdi | Server-side seat holds: `HOLD`/`RELEASE` commands on `Database`/`ClientHandler`, synchronized seat availability checks so two clients can't hold the same seat, and a shared `HoldExpirationChecker` background thread that releases holds after 2 minutes and restores the seat to `AVAILABLE`. | ![Day 3](docs/screenshots/day03-seat-holds.png) |
