@@ -29,6 +29,13 @@ public class Database {
     public static final int RELEASE_NOT_HELD = 2;
     public static final int RELEASE_NOT_OWNER = 3;
 
+    public static final int BUY_SUCCESS = 0;
+    public static final int BUY_SEAT_NOT_FOUND = 1;
+    public static final int BUY_NOT_HELD = 2;
+    public static final int BUY_ALREADY_SOLD = 3;
+    public static final int BUY_NOT_OWNER = 4;
+    public static final int BUY_HOLD_EXPIRED = 5;
+
     private Connection connection;
 
     public Database(String path) throws SQLException {
@@ -255,6 +262,87 @@ public class Database {
         }
         clearHold(seatId);
         return RELEASE_SUCCESS;
+    }
+
+    public synchronized int buySeat(int seatId, int userId) throws SQLException {
+        connection.setAutoCommit(false);
+        try {
+            String sql = "SELECT status, held_by_user_id, hold_expires_at FROM seats WHERE id = ?";
+            String status;
+            int heldBy;
+            String expiresAt;
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setInt(1, seatId);
+                try (ResultSet result = statement.executeQuery()) {
+                    if (!result.next()) {
+                        connection.rollback();
+                        return BUY_SEAT_NOT_FOUND;
+                    }
+                    status = result.getString("status");
+                    heldBy = result.getInt("held_by_user_id");
+                    expiresAt = result.getString("hold_expires_at");
+                }
+            }
+            if (status.equals(Protocol.SOLD)) {
+                connection.rollback();
+                return BUY_ALREADY_SOLD;
+            }
+            if (!status.equals(Protocol.HELD)) {
+                connection.rollback();
+                return BUY_NOT_HELD;
+            }
+            if (heldBy != userId) {
+                connection.rollback();
+                return BUY_NOT_OWNER;
+            }
+            String now = LocalDateTime.now().format(TIMESTAMP_FORMAT);
+            if (expiresAt == null || expiresAt.compareTo(now) <= 0) {
+                connection.rollback();
+                return BUY_HOLD_EXPIRED;
+            }
+            int priceCents = getSeatPrice(seatId);
+            markSeatSold(seatId);
+            insertOrder(userId, seatId, priceCents, now);
+            connection.commit();
+            return BUY_SUCCESS;
+        } catch (SQLException e) {
+            connection.rollback();
+            throw e;
+        } finally {
+            connection.setAutoCommit(true);
+        }
+    }
+
+    private int getSeatPrice(int seatId) throws SQLException {
+        String sql = "SELECT e.price_cents FROM seats s JOIN events e ON s.event_id = e.id WHERE s.id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, seatId);
+            try (ResultSet result = statement.executeQuery()) {
+                result.next();
+                return result.getInt("price_cents");
+            }
+        }
+    }
+
+    private void markSeatSold(int seatId) throws SQLException {
+        String sql = "UPDATE seats SET status = ?, held_by_user_id = NULL, hold_expires_at = NULL WHERE id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, Protocol.SOLD);
+            statement.setInt(2, seatId);
+            statement.executeUpdate();
+        }
+    }
+
+    private void insertOrder(int userId, int seatId, int priceCents, String purchasedAt) throws SQLException {
+        String sql = "INSERT INTO orders (user_id, seat_id, price_cents, purchased_at, status) VALUES (?, ?, ?, ?, ?)";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, userId);
+            statement.setInt(2, seatId);
+            statement.setInt(3, priceCents);
+            statement.setString(4, purchasedAt);
+            statement.setString(5, "ACTIVE");
+            statement.executeUpdate();
+        }
     }
 
     public synchronized List<Seat> releaseExpiredHolds() throws SQLException {
