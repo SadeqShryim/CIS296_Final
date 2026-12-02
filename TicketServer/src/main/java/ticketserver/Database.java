@@ -17,7 +17,17 @@ import java.util.List;
 public class Database {
     private static final String[] ROW_LABELS = {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"};
     private static final int SEATS_PER_ROW = 10;
+    private static final int HOLD_MINUTES = 2;
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    public static final int HOLD_SUCCESS = 0;
+    public static final int HOLD_SEAT_NOT_FOUND = 1;
+    public static final int HOLD_NOT_AVAILABLE = 2;
+
+    public static final int RELEASE_SUCCESS = 0;
+    public static final int RELEASE_SEAT_NOT_FOUND = 1;
+    public static final int RELEASE_NOT_HELD = 2;
+    public static final int RELEASE_NOT_OWNER = 3;
 
     private Connection connection;
 
@@ -201,6 +211,97 @@ public class Database {
             }
         }
         return seats;
+    }
+
+    public synchronized int holdSeat(int seatId, int userId) throws SQLException {
+        String status = getSeatStatus(seatId);
+        if (status == null) {
+            return HOLD_SEAT_NOT_FOUND;
+        }
+        if (!status.equals(Protocol.AVAILABLE)) {
+            return HOLD_NOT_AVAILABLE;
+        }
+        String expiresAt = LocalDateTime.now().plusMinutes(HOLD_MINUTES).format(TIMESTAMP_FORMAT);
+        String sql = "UPDATE seats SET status = ?, held_by_user_id = ?, hold_expires_at = ? WHERE id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, Protocol.HELD);
+            statement.setInt(2, userId);
+            statement.setString(3, expiresAt);
+            statement.setInt(4, seatId);
+            statement.executeUpdate();
+        }
+        return HOLD_SUCCESS;
+    }
+
+    public synchronized int releaseSeat(int seatId, int userId) throws SQLException {
+        String sql = "SELECT status, held_by_user_id FROM seats WHERE id = ?";
+        String status;
+        int heldBy;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, seatId);
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    return RELEASE_SEAT_NOT_FOUND;
+                }
+                status = result.getString("status");
+                heldBy = result.getInt("held_by_user_id");
+            }
+        }
+        if (!status.equals(Protocol.HELD)) {
+            return RELEASE_NOT_HELD;
+        }
+        if (heldBy != userId) {
+            return RELEASE_NOT_OWNER;
+        }
+        clearHold(seatId);
+        return RELEASE_SUCCESS;
+    }
+
+    public synchronized List<Seat> releaseExpiredHolds() throws SQLException {
+        List<Seat> expiredSeats = new ArrayList<Seat>();
+        String now = LocalDateTime.now().format(TIMESTAMP_FORMAT);
+        String sql = "SELECT id, event_id, row_label, seat_number, status FROM seats "
+                + "WHERE status = ? AND hold_expires_at IS NOT NULL AND hold_expires_at <= ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, Protocol.HELD);
+            statement.setString(2, now);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    int id = result.getInt("id");
+                    int eventId = result.getInt("event_id");
+                    String rowLabel = result.getString("row_label");
+                    int seatNumber = result.getInt("seat_number");
+                    String status = result.getString("status");
+                    expiredSeats.add(new Seat(id, eventId, rowLabel, seatNumber, status));
+                }
+            }
+        }
+        for (int i = 0; i < expiredSeats.size(); i++) {
+            clearHold(expiredSeats.get(i).getId());
+        }
+        return expiredSeats;
+    }
+
+    private String getSeatStatus(int seatId) throws SQLException {
+        String sql = "SELECT status FROM seats WHERE id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, seatId);
+            try (ResultSet result = statement.executeQuery()) {
+                if (result.next()) {
+                    return result.getString("status");
+                }
+                return null;
+            }
+        }
+    }
+
+    private void clearHold(int seatId) throws SQLException {
+        String sql = "UPDATE seats SET status = ?, held_by_user_id = NULL, hold_expires_at = NULL WHERE id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, Protocol.AVAILABLE);
+            statement.setInt(2, seatId);
+            statement.executeUpdate();
+        }
     }
 
     private String hashPassword(String password) {

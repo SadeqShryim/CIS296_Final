@@ -22,6 +22,10 @@ public class TicketServer {
         }
         ServerLog.log("Database ready: " + new File(databasePath).getAbsolutePath());
 
+        Thread expirationThread = new Thread(new HoldExpirationChecker(database));
+        expirationThread.setDaemon(true);
+        expirationThread.start();
+
         ClientRegistry registry = new ClientRegistry();
         int nextClientId = 1;
 
