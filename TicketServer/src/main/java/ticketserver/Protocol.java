@@ -27,6 +27,7 @@ public class Protocol {
     public static final String EVENTS = "EVENTS";
     public static final String SEATS = "SEATS";
     public static final String SEAT_UPDATE = "SEAT_UPDATE";
+    public static final String RELEASED = "RELEASED";
 
     public static final String AVAILABLE = "AVAILABLE";
     public static final String HELD = "HELD";
