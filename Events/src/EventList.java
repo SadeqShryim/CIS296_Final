@@ -37,25 +37,25 @@ public class EventList {
                 55.00
         ));
 
-        public void displayEvents() {
-            System.out.println("=========AVAIABLE EVENTS=========");
+        return null;
+    }
 
-            for (int i = 0; i < events.size(); i++) {
-                System.out.println("Event #" + i + 1);
-                events.get(i).displayEvent();
-            }
-        }
+    void displayEvents() {
+        System.out.println("=========AVAIABLE EVENTS=========");
 
-        public Event getEvent(int index) {
-            if ((index >= 0) && (index < events.size())) {
-                return events.get(index);
-            }
-
-            return null;
-        }
-
-        public Event getEventCount() {
-            return events.size();
+        for (int i = 0; i < events.size(); i++) {
+            System.out.println("Event #" + i + 1);
+            events.get(i).displayEvent();
         }
     }
+
+    public Event getEvent(int index) {
+        if ((index >= 0) && (index < events.size())) {
+            return events.get(index);
+        }
+
+        return null;
+    }
+
+
 }
