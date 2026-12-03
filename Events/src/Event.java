@@ -37,6 +37,10 @@ public class Event{
         return venue;
     }
 
+    public String getVenueAddress() {
+        return venue;
+    }
+
     public String getCategory() {
         return category;
     }
