@@ -84,6 +84,12 @@ public class ClientHandler implements Runnable {
                 return handleGetSeats(parts);
             } else if (command.equals(Protocol.LOGOUT)) {
                 return handleLogout();
+            } else if (command.equals(Protocol.HOLD)) {
+                return handleHold(parts);
+            } else if (command.equals(Protocol.RELEASE)) {
+                return handleRelease(parts);
+            } else if (command.equals(Protocol.BUY)) {
+                return handleBuy(parts);
             } else {
                 return error("Unknown command");
             }
@@ -166,6 +172,95 @@ public class ClientHandler implements Runnable {
         userId = -1;
         username = null;
         return Protocol.join(Protocol.OK, Protocol.LOGGED_OUT);
+    }
+
+    private String handleHold(String[] parts) throws SQLException {
+        if (userId == -1) {
+            return error("You must be logged in to hold a seat");
+        }
+        if (parts.length != 2) {
+            return error("Usage: HOLD|seatId");
+        }
+        int seatId;
+        try {
+            seatId = Integer.parseInt(parts[1]);
+        } catch (NumberFormatException e) {
+            return error("Seat id must be a number");
+        }
+        int result = database.holdSeat(seatId, userId);
+        if (result == Database.HOLD_SEAT_NOT_FOUND) {
+            return error("Seat not found");
+        }
+        if (result == Database.HOLD_NOT_AVAILABLE) {
+            log("HOLD rejected: seat " + seatId + " is not available");
+            return error("Seat is not available");
+        }
+        log("HOLD ok: seat " + seatId + " held by " + username + " for 2 minutes");
+        return Protocol.join(Protocol.OK, Protocol.HELD, String.valueOf(seatId));
+    }
+
+    private String handleRelease(String[] parts) throws SQLException {
+        if (userId == -1) {
+            return error("You must be logged in to release a seat");
+        }
+        if (parts.length != 2) {
+            return error("Usage: RELEASE|seatId");
+        }
+        int seatId;
+        try {
+            seatId = Integer.parseInt(parts[1]);
+        } catch (NumberFormatException e) {
+            return error("Seat id must be a number");
+        }
+        int result = database.releaseSeat(seatId, userId);
+        if (result == Database.RELEASE_SEAT_NOT_FOUND) {
+            return error("Seat not found");
+        }
+        if (result == Database.RELEASE_NOT_HELD) {
+            return error("Seat is not held");
+        }
+        if (result == Database.RELEASE_NOT_OWNER) {
+            log("RELEASE rejected: seat " + seatId + " is not held by " + username);
+            return error("You do not hold this seat");
+        }
+        log("RELEASE ok: seat " + seatId + " released by " + username);
+        return Protocol.join(Protocol.OK, Protocol.RELEASED, String.valueOf(seatId));
+    }
+
+    private String handleBuy(String[] parts) throws SQLException {
+        if (userId == -1) {
+            return error("You must be logged in to buy a seat");
+        }
+        if (parts.length != 2) {
+            return error("Usage: BUY|seatId");
+        }
+        int seatId;
+        try {
+            seatId = Integer.parseInt(parts[1]);
+        } catch (NumberFormatException e) {
+            return error("Seat id must be a number");
+        }
+        int result = database.buySeat(seatId, userId);
+        if (result == Database.BUY_SEAT_NOT_FOUND) {
+            return error("Seat not found");
+        }
+        if (result == Database.BUY_ALREADY_SOLD) {
+            log("BUY rejected: seat " + seatId + " is already sold");
+            return error("Seat is already sold");
+        }
+        if (result == Database.BUY_NOT_HELD) {
+            return error("Seat is not held");
+        }
+        if (result == Database.BUY_NOT_OWNER) {
+            log("BUY rejected: seat " + seatId + " is not held by " + username);
+            return error("You do not hold this seat");
+        }
+        if (result == Database.BUY_HOLD_EXPIRED) {
+            log("BUY rejected: seat " + seatId + " hold has expired");
+            return error("Your hold on this seat has expired");
+        }
+        log("BUY ok: seat " + seatId + " purchased by " + username);
+        return Protocol.join(Protocol.OK, Protocol.SOLD, String.valueOf(seatId));
     }
 
     private String checkCredentials(String name, String password) {
