@@ -40,6 +40,7 @@ public class Database {
     public static final int CANCEL_ORDER_NOT_FOUND = 1;
     public static final int CANCEL_NOT_OWNER = 2;
     public static final int CANCEL_ALREADY_CANCELLED = 3;
+    public static final int CANCEL_NOT_ACTIVE = 4;
 
     private Connection connection;
 
@@ -396,6 +397,10 @@ public class Database {
             if (status.equals(Protocol.CANCELLED)) {
                 connection.rollback();
                 return CANCEL_ALREADY_CANCELLED;
+            }
+            if (!status.equals(Protocol.ACTIVE)) {
+                connection.rollback();
+                return CANCEL_NOT_ACTIVE;
             }
             markOrderCancelled(orderId);
             clearHold(seatId);
