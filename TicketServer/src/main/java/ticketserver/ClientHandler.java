@@ -90,6 +90,10 @@ public class ClientHandler implements Runnable {
                 return handleRelease(parts);
             } else if (command.equals(Protocol.BUY)) {
                 return handleBuy(parts);
+            } else if (command.equals(Protocol.MY_ORDERS)) {
+                return handleMyOrders();
+            } else if (command.equals(Protocol.CANCEL)) {
+                return handleCancel(parts);
             } else {
                 return error("Unknown command");
             }
@@ -261,6 +265,49 @@ public class ClientHandler implements Runnable {
         }
         log("BUY ok: seat " + seatId + " purchased by " + username);
         return Protocol.join(Protocol.OK, Protocol.SOLD, String.valueOf(seatId));
+    }
+
+    private String handleMyOrders() throws SQLException {
+        if (userId == -1) {
+            return error("You must be logged in to view your orders");
+        }
+        List<Order> orders = database.getOrders(userId);
+        StringBuilder list = new StringBuilder();
+        for (int i = 0; i < orders.size(); i++) {
+            if (i > 0) {
+                list.append(Protocol.LIST_SEPARATOR);
+            }
+            list.append(orders.get(i).toProtocolString());
+        }
+        return Protocol.join(Protocol.ORDERS, list.toString());
+    }
+
+    private String handleCancel(String[] parts) throws SQLException {
+        if (userId == -1) {
+            return error("You must be logged in to cancel an order");
+        }
+        if (parts.length != 2) {
+            return error("Usage: CANCEL|orderId");
+        }
+        int orderId;
+        try {
+            orderId = Integer.parseInt(parts[1]);
+        } catch (NumberFormatException e) {
+            return error("Order id must be a number");
+        }
+        int result = database.cancelOrder(orderId, userId);
+        if (result == Database.CANCEL_ORDER_NOT_FOUND) {
+            return error("Order not found");
+        }
+        if (result == Database.CANCEL_NOT_OWNER) {
+            log("CANCEL rejected: order " + orderId + " does not belong to " + username);
+            return error("This order does not belong to you");
+        }
+        if (result == Database.CANCEL_ALREADY_CANCELLED) {
+            return error("This order is already cancelled");
+        }
+        log("CANCEL ok: order " + orderId + " cancelled by " + username);
+        return Protocol.join(Protocol.OK, Protocol.CANCELLED, String.valueOf(orderId));
     }
 
     private String checkCredentials(String name, String password) {

@@ -112,6 +112,26 @@ public class ServerConnection {
         return sendAndReceive(Protocol.join(Protocol.BUY, String.valueOf(seatId)));
     }
 
+    public List<Order> getMyOrders() throws IOException {
+        String reply = sendAndReceive(Protocol.MY_ORDERS);
+        String[] parts = Protocol.splitFields(reply);
+        if (!parts[0].equals(Protocol.ORDERS)) {
+            throw new IOException(getErrorMessage(reply));
+        }
+        List<Order> orders = new ArrayList<Order>();
+        if (parts.length < 2 || parts[1].isEmpty()) {
+            return orders;
+        }
+        for (String item : parts[1].split(Protocol.LIST_SEPARATOR)) {
+            orders.add(Order.fromProtocolString(item));
+        }
+        return orders;
+    }
+
+    public String cancelOrder(int orderId) throws IOException {
+        return sendAndReceive(Protocol.join(Protocol.CANCEL, String.valueOf(orderId)));
+    }
+
     public static String getErrorMessage(String reply) {
         String prefix = Protocol.ERROR + Protocol.FIELD_SEPARATOR;
         if (reply.startsWith(prefix)) {

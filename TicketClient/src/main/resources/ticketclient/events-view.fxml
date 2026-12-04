@@ -24,6 +24,7 @@
     <HBox spacing="10.0">
         <Button text="Refresh" onAction="#onRefreshClick"/>
         <Button text="View Seats" defaultButton="true" onAction="#onViewSeatsClick"/>
+        <Button text="My Tickets" onAction="#onMyTicketsClick"/>
     </HBox>
 
     <Label fx:id="statusLabel" text="" wrapText="true"/>
