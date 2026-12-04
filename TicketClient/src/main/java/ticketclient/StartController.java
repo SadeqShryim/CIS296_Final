@@ -5,7 +5,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 
 import java.io.IOException;
-import java.util.List;
 
 public class StartController {
     @FXML
@@ -30,8 +29,8 @@ public class StartController {
         try {
             connection.connect(host, Protocol.PORT);
             Session.setConnection(connection);
-            List<Event> events = connection.getEvents();
-            statusLabel.setText("Connected: " + events.size() + " events available");
+            statusLabel.setText("Connected.");
+            SceneSwitcher.switchTo("login-view.fxml");
         } catch (IOException e) {
             connection.close();
             Session.setConnection(null);
