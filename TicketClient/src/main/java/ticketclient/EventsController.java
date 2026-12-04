@@ -51,4 +51,9 @@ public class EventsController {
         Session.setCurrentEvent(selected);
         SceneSwitcher.switchTo("seatmap-view.fxml");
     }
+
+    @FXML
+    protected void onMyTicketsClick() {
+        SceneSwitcher.switchTo("mytickets-view.fxml");
+    }
 }

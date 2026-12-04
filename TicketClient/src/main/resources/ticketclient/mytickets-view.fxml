@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.text.Font?>
+
+<VBox spacing="12.0" xmlns:fx="http://javafx.com/fxml" fx:controller="ticketclient.MyTicketsController">
+    <padding>
+        <Insets bottom="20.0" left="20.0" right="20.0" top="20.0"/>
+    </padding>
+
+    <Label text="My Tickets">
+        <font>
+            <Font size="24.0"/>
+        </font>
+    </Label>
+
+    <ListView fx:id="ordersListView" prefHeight="400.0"/>
+
+    <HBox spacing="10.0">
+        <Button text="Back" onAction="#onBackClick"/>
+        <Button text="Refresh" onAction="#onRefreshClick"/>
+        <Button text="Cancel Ticket" onAction="#onCancelClick"/>
+    </HBox>
+
+    <Label fx:id="statusLabel" text="" wrapText="true"/>
+</VBox>

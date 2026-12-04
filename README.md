@@ -59,16 +59,20 @@ Plain text over TCP on port **8000**, one message per line. Fields are separated
 | `HOLD\|seatId` | `OK\|HELD\|<seatId>` | `ERROR\|<message>` |
 | `RELEASE\|seatId` | `OK\|RELEASED\|<seatId>` | `ERROR\|<message>` |
 | `BUY\|seatId` | `OK\|SOLD\|<seatId>` | `ERROR\|<message>` |
+| `MY_ORDERS` | `ORDERS\|<orderId>,<eventName>,<venue>,<seatLabel>,<priceCents>,<purchasedAt>,<status>;...` | `ERROR\|<message>` |
+| `CANCEL\|orderId` | `OK\|CANCELLED\|<orderId>` | `ERROR\|<message>` |
 | `LOGOUT` | `OK\|LOGGED_OUT` | |
 | `QUIT` | the server closes the connection | |
 
 - Anything unknown gets `ERROR|Unknown command`.
-- Browsing (`GET_EVENTS`, `GET_SEATS`) works without logging in. `HOLD`, `RELEASE` and `BUY` require a login.
+- Browsing (`GET_EVENTS`, `GET_SEATS`) works without logging in. `HOLD`, `RELEASE`, `BUY`, `MY_ORDERS` and `CANCEL` require a login.
 - Seat status values are `AVAILABLE`, `HELD` and `SOLD`.
 - `HOLD` fails if the seat doesn't exist or isn't `AVAILABLE`. A successful hold sets the seat to `HELD`, records the holding user, and expires automatically after 2 minutes.
 - `RELEASE` fails if the seat doesn't exist, isn't currently `HELD`, or is held by a different user.
 - `BUY` fails if the seat doesn't exist, isn't currently `HELD`, is held by a different user, or the hold has expired. A successful purchase updates the seat to `SOLD`, clears `held_by_user_id`/`hold_expires_at`, and inserts an `orders` row, all inside one database transaction.
-- Planned for later days: `MY_ORDERS`, `CANCEL|orderId`, and the server push message `SEAT_UPDATE|eventId|seatId|status`.
+- `MY_ORDERS` returns the logged-in user's orders, newest first, joined with the event and seat they belong to. If the user has no orders, the reply is `ORDERS|` with nothing after the second `|`.
+- `CANCEL` only succeeds on an order that is currently `ACTIVE`; it fails if the order doesn't exist, belongs to a different user, is already `CANCELLED`, or is in any other non-`ACTIVE` status. A successful cancellation sets the order to `CANCELLED` and the seat back to `AVAILABLE`, in one transaction.
+- Planned for later days: the server push message `SEAT_UPDATE|eventId|seatId|status`, so a cancelled seat reopens live on every connected client instead of only on the next refresh.
 
 ## Database
 
@@ -79,7 +83,7 @@ Plain text over TCP on port **8000**, one message per line. Fields are separated
 | `users` | `id`, `username` (unique), `password_hash`, `created_at` |
 | `events` | `id`, `name`, `venue`, `event_date` (`yyyy-MM-dd HH:mm`), `price_cents` |
 | `seats` | `id`, `event_id`, `row_label` (A-J), `seat_number` (1-10), `status`, `held_by_user_id`, `hold_expires_at`. Each event has 100 seats. |
-| `orders` | `id`, `user_id`, `seat_id`, `price_cents`, `purchased_at`, `status` (`ACTIVE` by default) |
+| `orders` | `id`, `user_id`, `seat_id`, `price_cents`, `purchased_at`, `status` (`ACTIVE` by default, or `CANCELLED`) |
 
 Seed data: two concerts by fictional artists, *Nova Lights: Midnight Echo Tour* at the Fox Theatre and *The Velvet Satellites Live* at The Fillmore Detroit.
 
@@ -91,3 +95,4 @@ Seed data: two concerts by fictional artists, *Nova Lights: Midnight Echo Tour* 
 | 3 | Tue Dec 1 2026 | Mahdi | Server-side seat holds: `HOLD`/`RELEASE` commands on `Database`/`ClientHandler`, synchronized seat availability checks so two clients can't hold the same seat, and a shared `HoldExpirationChecker` background thread that releases holds after 2 minutes and restores the seat to `AVAILABLE`. | ![Day 3](docs/screenshots/day03-seat-holds.png) |
 | 4 | Wed Dec 2 2026 | Mahdi | Server-side ticket purchasing: the `BUY` command validates login, hold ownership, and hold expiration (checked directly against `hold_expires_at`, not just the background checker), then updates the seat to `SOLD` and inserts the order in one atomic, rolled-back-on-failure database transaction. | ![Day 4](docs/screenshots/day04-buy-tickets.png) |
 | 5 | Thu Dec 3 2026 | Mahdi | Client-side hold-to-buy flow: clicking an available seat sends `HOLD` and turns it yellow on success, a per-second JavaFX `Timeline` countdown shows the two minutes remaining, and clicking **Buy** sends `BUY`, shows a confirmation with the event/seat/price, and marks the seat `SOLD`. Server errors (seat taken, hold expired) are shown and the seat map is refreshed from the server. Added minimal login, event list and seat map screens so the flow has screens to run on, since those hadn't been built yet. | ![Day 5](docs/screenshots/day05-hold-buy.png) ![Day 5 hold](docs/screenshots/day05-hold.png) |
+| 6 | Fri Dec 4 2026 | Mahdi | Ticket cancellation: `MY_ORDERS` and `CANCEL` commands on `Database`/`ClientHandler`, with a new `Order` model on both sides. Cancelling an order sets it to `CANCELLED` and reopens the seat to `AVAILABLE` in one transaction, checked for order ownership and double-cancellation. Added a **My Tickets** screen (reachable from the events screen) listing the logged-in user's orders with a **Cancel Ticket** button; the freed seat shows up as available again the next time its seat map is loaded. No live broadcast yet — that stays for the `SEAT_UPDATE` push message on a later day. | ![Day 6 My Tickets](docs/screenshots/day06-my-tickets.png) ![Day 6 cancel](docs/screenshots/day06-cancel.png) |
