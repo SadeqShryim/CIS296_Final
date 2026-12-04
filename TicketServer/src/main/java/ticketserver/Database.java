@@ -36,6 +36,11 @@ public class Database {
     public static final int BUY_NOT_OWNER = 4;
     public static final int BUY_HOLD_EXPIRED = 5;
 
+    public static final int CANCEL_SUCCESS = 0;
+    public static final int CANCEL_ORDER_NOT_FOUND = 1;
+    public static final int CANCEL_NOT_OWNER = 2;
+    public static final int CANCEL_ALREADY_CANCELLED = 3;
+
     private Connection connection;
 
     public Database(String path) throws SQLException {
@@ -341,6 +346,74 @@ public class Database {
             statement.setInt(3, priceCents);
             statement.setString(4, purchasedAt);
             statement.setString(5, "ACTIVE");
+            statement.executeUpdate();
+        }
+    }
+
+    public synchronized List<Order> getOrders(int userId) throws SQLException {
+        List<Order> orders = new ArrayList<Order>();
+        String sql = "SELECT o.id, o.price_cents, o.purchased_at, o.status, "
+                + "e.name, e.venue, s.row_label, s.seat_number "
+                + "FROM orders o JOIN seats s ON o.seat_id = s.id JOIN events e ON s.event_id = e.id "
+                + "WHERE o.user_id = ? ORDER BY o.purchased_at DESC";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, userId);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    orders.add(new Order(result.getInt("id"), result.getString("name"),
+                            result.getString("venue"), result.getString("row_label"),
+                            result.getInt("seat_number"), result.getInt("price_cents"),
+                            result.getString("purchased_at"), result.getString("status")));
+                }
+            }
+        }
+        return orders;
+    }
+
+    public synchronized int cancelOrder(int orderId, int userId) throws SQLException {
+        connection.setAutoCommit(false);
+        try {
+            String sql = "SELECT user_id, seat_id, status FROM orders WHERE id = ?";
+            int orderUserId;
+            int seatId;
+            String status;
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setInt(1, orderId);
+                try (ResultSet result = statement.executeQuery()) {
+                    if (!result.next()) {
+                        connection.rollback();
+                        return CANCEL_ORDER_NOT_FOUND;
+                    }
+                    orderUserId = result.getInt("user_id");
+                    seatId = result.getInt("seat_id");
+                    status = result.getString("status");
+                }
+            }
+            if (orderUserId != userId) {
+                connection.rollback();
+                return CANCEL_NOT_OWNER;
+            }
+            if (status.equals(Protocol.CANCELLED)) {
+                connection.rollback();
+                return CANCEL_ALREADY_CANCELLED;
+            }
+            markOrderCancelled(orderId);
+            clearHold(seatId);
+            connection.commit();
+            return CANCEL_SUCCESS;
+        } catch (SQLException e) {
+            connection.rollback();
+            throw e;
+        } finally {
+            connection.setAutoCommit(true);
+        }
+    }
+
+    private void markOrderCancelled(int orderId) throws SQLException {
+        String sql = "UPDATE orders SET status = ? WHERE id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, Protocol.CANCELLED);
+            statement.setInt(2, orderId);
             statement.executeUpdate();
         }
     }
