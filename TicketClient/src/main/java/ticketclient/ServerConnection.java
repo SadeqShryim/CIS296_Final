@@ -104,6 +104,14 @@ public class ServerConnection {
         return seats;
     }
 
+    public String holdSeat(int seatId) throws IOException {
+        return sendAndReceive(Protocol.join(Protocol.HOLD, String.valueOf(seatId)));
+    }
+
+    public String buySeat(int seatId) throws IOException {
+        return sendAndReceive(Protocol.join(Protocol.BUY, String.valueOf(seatId)));
+    }
+
     public static String getErrorMessage(String reply) {
         String prefix = Protocol.ERROR + Protocol.FIELD_SEPARATOR;
         if (reply.startsWith(prefix)) {
