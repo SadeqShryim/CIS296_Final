@@ -4,6 +4,7 @@ public class Session {
     private static ServerConnection connection;
     private static int userId = -1;
     private static String username;
+    private static Event currentEvent;
 
     public static ServerConnection getConnection() {
         return connection;
@@ -33,5 +34,13 @@ public class Session {
     public static void clearLoggedInUser() {
         userId = -1;
         username = null;
+    }
+
+    public static Event getCurrentEvent() {
+        return currentEvent;
+    }
+
+    public static void setCurrentEvent(Event event) {
+        currentEvent = event;
     }
 }
