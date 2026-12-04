@@ -70,8 +70,8 @@ Plain text over TCP on port **8000**, one message per line. Fields are separated
 - `HOLD` fails if the seat doesn't exist or isn't `AVAILABLE`. A successful hold sets the seat to `HELD`, records the holding user, and expires automatically after 2 minutes.
 - `RELEASE` fails if the seat doesn't exist, isn't currently `HELD`, or is held by a different user.
 - `BUY` fails if the seat doesn't exist, isn't currently `HELD`, is held by a different user, or the hold has expired. A successful purchase updates the seat to `SOLD`, clears `held_by_user_id`/`hold_expires_at`, and inserts an `orders` row, all inside one database transaction.
-- `MY_ORDERS` returns the logged-in user's orders, newest first, joined with the event and seat they belong to.
-- `CANCEL` fails if the order doesn't exist, belongs to a different user, or is already `CANCELLED`. A successful cancellation sets the order to `CANCELLED` and the seat back to `AVAILABLE`, in one transaction.
+- `MY_ORDERS` returns the logged-in user's orders, newest first, joined with the event and seat they belong to. If the user has no orders, the reply is `ORDERS|` with nothing after the second `|`.
+- `CANCEL` only succeeds on an order that is currently `ACTIVE`; it fails if the order doesn't exist, belongs to a different user, is already `CANCELLED`, or is in any other non-`ACTIVE` status. A successful cancellation sets the order to `CANCELLED` and the seat back to `AVAILABLE`, in one transaction.
 - Planned for later days: the server push message `SEAT_UPDATE|eventId|seatId|status`, so a cancelled seat reopens live on every connected client instead of only on the next refresh.
 
 ## Database

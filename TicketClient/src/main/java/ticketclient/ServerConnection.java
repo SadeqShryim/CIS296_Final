@@ -122,8 +122,12 @@ public class ServerConnection {
         if (parts.length < 2 || parts[1].isEmpty()) {
             return orders;
         }
-        for (String item : parts[1].split(Protocol.LIST_SEPARATOR)) {
-            orders.add(Order.fromProtocolString(item));
+        try {
+            for (String item : parts[1].split(Protocol.LIST_SEPARATOR)) {
+                orders.add(Order.fromProtocolString(item));
+            }
+        } catch (RuntimeException e) {
+            throw new IOException("Malformed order data from server", e);
         }
         return orders;
     }

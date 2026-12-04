@@ -306,6 +306,9 @@ public class ClientHandler implements Runnable {
         if (result == Database.CANCEL_ALREADY_CANCELLED) {
             return error("This order is already cancelled");
         }
+        if (result == Database.CANCEL_NOT_ACTIVE) {
+            return error("This order cannot be cancelled");
+        }
         log("CANCEL ok: order " + orderId + " cancelled by " + username);
         return Protocol.join(Protocol.OK, Protocol.CANCELLED, String.valueOf(orderId));
     }
