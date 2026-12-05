@@ -7,9 +7,11 @@ public class HoldExpirationChecker implements Runnable {
     private static final long CHECK_INTERVAL_MILLIS = 10000;
 
     private Database database;
+    private ClientRegistry registry;
 
-    public HoldExpirationChecker(Database database) {
+    public HoldExpirationChecker(Database database, ClientRegistry registry) {
         this.database = database;
+        this.registry = registry;
     }
 
     @Override
@@ -32,6 +34,7 @@ public class HoldExpirationChecker implements Runnable {
                 Seat seat = expiredSeats.get(i);
                 ServerLog.log("Hold expired: seat " + seat.getId() + " (" + seat.getRowLabel()
                         + seat.getSeatNumber() + ") is now AVAILABLE");
+                registry.broadcastSeatUpdate(seat.getId());
             }
         } catch (SQLException e) {
             ServerLog.log("Error checking expired holds: " + e.getMessage());

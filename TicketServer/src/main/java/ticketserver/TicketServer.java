@@ -22,11 +22,12 @@ public class TicketServer {
         }
         ServerLog.log("Database ready: " + new File(databasePath).getAbsolutePath());
 
-        Thread expirationThread = new Thread(new HoldExpirationChecker(database));
+        ClientRegistry registry = new ClientRegistry(database);
+
+        Thread expirationThread = new Thread(new HoldExpirationChecker(database, registry));
         expirationThread.setDaemon(true);
         expirationThread.start();
 
-        ClientRegistry registry = new ClientRegistry();
         int nextClientId = 1;
 
         try (ServerSocket serverSocket = new ServerSocket(Protocol.PORT)) {

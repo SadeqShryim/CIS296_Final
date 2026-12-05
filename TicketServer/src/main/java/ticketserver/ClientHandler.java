@@ -19,6 +19,7 @@ public class ClientHandler implements Runnable {
     private PrintWriter out;
     private int userId = -1;
     private String username;
+    private int viewingEventId = -1;
 
     public ClientHandler(Socket socket, int clientId, Database database, ClientRegistry registry) {
         this.socket = socket;
@@ -29,6 +30,14 @@ public class ClientHandler implements Runnable {
 
     public int getClientId() {
         return clientId;
+    }
+
+    public synchronized int getViewingEventId() {
+        return viewingEventId;
+    }
+
+    private synchronized void setViewingEventId(int eventId) {
+        viewingEventId = eventId;
     }
 
     @Override
@@ -158,6 +167,7 @@ public class ClientHandler implements Runnable {
         } catch (NumberFormatException e) {
             return error("Event id must be a number");
         }
+        setViewingEventId(eventId);
         List<Seat> seats = database.getSeats(eventId);
         if (seats.isEmpty()) {
             return error("Event not found");
@@ -200,6 +210,7 @@ public class ClientHandler implements Runnable {
             return error("Seat is not available");
         }
         log("HOLD ok: seat " + seatId + " held by " + username + " for 2 minutes");
+        registry.broadcastSeatUpdate(seatId);
         return Protocol.join(Protocol.OK, Protocol.HELD, String.valueOf(seatId));
     }
 
@@ -228,6 +239,7 @@ public class ClientHandler implements Runnable {
             return error("You do not hold this seat");
         }
         log("RELEASE ok: seat " + seatId + " released by " + username);
+        registry.broadcastSeatUpdate(seatId);
         return Protocol.join(Protocol.OK, Protocol.RELEASED, String.valueOf(seatId));
     }
 
@@ -264,6 +276,7 @@ public class ClientHandler implements Runnable {
             return error("Your hold on this seat has expired");
         }
         log("BUY ok: seat " + seatId + " purchased by " + username);
+        registry.broadcastSeatUpdate(seatId);
         return Protocol.join(Protocol.OK, Protocol.SOLD, String.valueOf(seatId));
     }
 

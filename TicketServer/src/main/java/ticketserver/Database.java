@@ -226,6 +226,23 @@ public class Database {
         return seats;
     }
 
+    public synchronized Seat getSeat(int seatId) throws SQLException {
+        String sql = "SELECT event_id, row_label, seat_number, status FROM seats WHERE id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, seatId);
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    return null;
+                }
+                int eventId = result.getInt("event_id");
+                String rowLabel = result.getString("row_label");
+                int seatNumber = result.getInt("seat_number");
+                String status = result.getString("status");
+                return new Seat(seatId, eventId, rowLabel, seatNumber, status);
+            }
+        }
+    }
+
     public synchronized int holdSeat(int seatId, int userId) throws SQLException {
         String status = getSeatStatus(seatId);
         if (status == null) {

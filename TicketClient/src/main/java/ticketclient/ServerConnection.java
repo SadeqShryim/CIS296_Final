@@ -1,5 +1,7 @@
 package ticketclient;
 
+import javafx.application.Platform;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -10,19 +12,26 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.LinkedBlockingQueue;
 
 public class ServerConnection {
     private static final int CONNECT_TIMEOUT_MILLIS = 5000;
+    private static final String CONNECTION_LOST = "CONNECTION_LOST";
 
     private Socket socket;
     private BufferedReader in;
     private PrintWriter out;
+    private LinkedBlockingQueue<String> replies = new LinkedBlockingQueue<String>();
+    private SeatUpdateListener seatUpdateListener;
 
     public void connect(String host, int port) throws IOException {
         socket = new Socket();
         socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MILLIS);
         in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
         out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
+        Thread listenerThread = new Thread(new ServerListener());
+        listenerThread.setDaemon(true);
+        listenerThread.start();
     }
 
     public boolean isConnected() {
@@ -34,6 +43,10 @@ public class ServerConnection {
             return;
         }
         out.println(Protocol.QUIT);
+        closeSocket();
+    }
+
+    private void closeSocket() {
         try {
             socket.close();
         } catch (IOException e) {
@@ -41,13 +54,22 @@ public class ServerConnection {
         }
     }
 
+    public void setSeatUpdateListener(SeatUpdateListener listener) {
+        seatUpdateListener = listener;
+    }
+
     public synchronized String sendAndReceive(String message) throws IOException {
         if (!isConnected()) {
             throw new IOException("Not connected to the server");
         }
         out.println(message);
-        String reply = in.readLine();
-        if (reply == null) {
+        String reply;
+        try {
+            reply = replies.take();
+        } catch (InterruptedException e) {
+            throw new IOException("Interrupted while waiting for the server");
+        }
+        if (reply.equals(CONNECTION_LOST)) {
             throw new IOException("The server closed the connection");
         }
         return reply;
@@ -142,5 +164,45 @@ public class ServerConnection {
             return reply.substring(prefix.length());
         }
         return reply;
+    }
+
+    private class ServerListener implements Runnable {
+        @Override
+        public void run() {
+            try {
+                String line = in.readLine();
+                while (line != null) {
+                    if (line.startsWith(Protocol.SEAT_UPDATE + Protocol.FIELD_SEPARATOR)) {
+                        Platform.runLater(new SeatUpdateTask(line));
+                    } else {
+                        replies.add(line);
+                    }
+                    line = in.readLine();
+                }
+            } catch (IOException e) {
+                System.out.println("Server connection ended: " + e.getMessage());
+            }
+            closeSocket();
+            replies.add(CONNECTION_LOST);
+        }
+    }
+
+    private class SeatUpdateTask implements Runnable {
+        private String message;
+
+        private SeatUpdateTask(String message) {
+            this.message = message;
+        }
+
+        @Override
+        public void run() {
+            String[] parts = Protocol.splitFields(message);
+            if (seatUpdateListener == null || parts.length != 4) {
+                return;
+            }
+            int eventId = Integer.parseInt(parts[1]);
+            int seatId = Integer.parseInt(parts[2]);
+            seatUpdateListener.onSeatUpdate(eventId, seatId, parts[3]);
+        }
     }
 }
