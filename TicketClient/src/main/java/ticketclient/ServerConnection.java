@@ -13,9 +13,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 public class ServerConnection {
     private static final int CONNECT_TIMEOUT_MILLIS = 5000;
+    private static final int REPLY_TIMEOUT_MILLIS = 10000;
     private static final String CONNECTION_LOST = "CONNECTION_LOST";
 
     private Socket socket;
@@ -23,12 +25,18 @@ public class ServerConnection {
     private PrintWriter out;
     private LinkedBlockingQueue<String> replies = new LinkedBlockingQueue<String>();
     private SeatUpdateListener seatUpdateListener;
+    private ConnectionLostListener connectionLostListener;
+    private volatile boolean intentionalClose = false;
+    private boolean lostNotified = false;
 
     public void connect(String host, int port) throws IOException {
         socket = new Socket();
         socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MILLIS);
         in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
         out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
+    }
+
+    public void startListening() {
         Thread listenerThread = new Thread(new ServerListener());
         listenerThread.setDaemon(true);
         listenerThread.start();
@@ -39,6 +47,7 @@ public class ServerConnection {
     }
 
     public void close() {
+        intentionalClose = true;
         if (!isConnected()) {
             return;
         }
@@ -58,16 +67,29 @@ public class ServerConnection {
         seatUpdateListener = listener;
     }
 
+    public void setConnectionLostListener(ConnectionLostListener listener) {
+        connectionLostListener = listener;
+    }
+
     public synchronized String sendAndReceive(String message) throws IOException {
         if (!isConnected()) {
             throw new IOException("Not connected to the server");
         }
+        if (out.checkError()) {
+            closeSocket();
+            throw new IOException("The connection to the server is no longer usable");
+        }
         out.println(message);
         String reply;
         try {
-            reply = replies.take();
+            reply = replies.poll(REPLY_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
+            closeSocket();
             throw new IOException("Interrupted while waiting for the server");
+        }
+        if (reply == null) {
+            closeSocket();
+            throw new IOException("The server did not respond in time");
         }
         if (reply.equals(CONNECTION_LOST)) {
             throw new IOException("The server closed the connection");
@@ -166,6 +188,14 @@ public class ServerConnection {
         return reply;
     }
 
+    private synchronized boolean shouldNotifyConnectionLost() {
+        if (intentionalClose || lostNotified) {
+            return false;
+        }
+        lostNotified = true;
+        return true;
+    }
+
     private class ServerListener implements Runnable {
         @Override
         public void run() {
@@ -184,6 +214,16 @@ public class ServerConnection {
             }
             closeSocket();
             replies.add(CONNECTION_LOST);
+            if (shouldNotifyConnectionLost() && connectionLostListener != null) {
+                Platform.runLater(new ConnectionLostTask());
+            }
+        }
+    }
+
+    private class ConnectionLostTask implements Runnable {
+        @Override
+        public void run() {
+            connectionLostListener.onConnectionLost();
         }
     }
 

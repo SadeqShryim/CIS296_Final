@@ -32,7 +32,9 @@ public class EventsController {
                 statusLabel.setText("");
             }
         } catch (IOException e) {
-            statusLabel.setText("Could not load events: " + e.getMessage());
+            if (Session.getConnection() != null && Session.getConnection().isConnected()) {
+                statusLabel.setText("Could not load events: " + e.getMessage());
+            }
         }
     }
 

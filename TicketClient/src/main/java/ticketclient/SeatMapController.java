@@ -76,8 +76,23 @@ public class SeatMapController implements SeatUpdateListener {
             currentSeats = Session.getConnection().getSeats(currentEvent.getId());
             buildGrid();
         } catch (IOException e) {
-            statusLabel.setText("Could not load seats: " + e.getMessage());
+            if (isConnectionLost()) {
+                clearHoldState();
+            } else {
+                statusLabel.setText("Could not load seats: " + e.getMessage());
+            }
         }
+    }
+
+    private boolean isConnectionLost() {
+        return Session.getConnection() == null || !Session.getConnection().isConnected();
+    }
+
+    private void clearHoldState() {
+        stopCountdown();
+        heldSeatId = -1;
+        heldSeat = null;
+        buyButton.setDisable(true);
     }
 
     private void buildGrid() {
@@ -139,11 +154,20 @@ public class SeatMapController implements SeatUpdateListener {
                 startCountdown();
                 loadSeats();
             } else {
-                statusLabel.setText(ServerConnection.getErrorMessage(reply));
+                String errorMessage = ServerConnection.getErrorMessage(reply);
+                statusLabel.setText(errorMessage);
                 loadSeats();
+                if (errorMessage.equals("Seat is not available")) {
+                    ErrorDialog.show("Seat Unavailable",
+                            "This seat is no longer available. Please select another seat.");
+                }
             }
         } catch (IOException e) {
-            statusLabel.setText("Could not hold seat: " + e.getMessage());
+            if (isConnectionLost()) {
+                clearHoldState();
+            } else {
+                statusLabel.setText("Could not hold seat: " + e.getMessage());
+            }
         }
     }
 
@@ -161,6 +185,10 @@ public class SeatMapController implements SeatUpdateListener {
     private class CountdownTick implements EventHandler<ActionEvent> {
         @Override
         public void handle(ActionEvent event) {
+            if (isConnectionLost()) {
+                clearHoldState();
+                return;
+            }
             remainingSeconds--;
             if (remainingSeconds <= 0) {
                 remainingSeconds = 0;
@@ -214,8 +242,12 @@ public class SeatMapController implements SeatUpdateListener {
                 reconcileAfterFailedBuy();
             }
         } catch (IOException e) {
-            statusLabel.setText("Could not complete purchase: " + e.getMessage());
-            buyButton.setDisable(heldSeatId == -1);
+            if (isConnectionLost()) {
+                clearHoldState();
+            } else {
+                statusLabel.setText("Could not complete purchase: " + e.getMessage());
+                buyButton.setDisable(heldSeatId == -1);
+            }
         }
     }
 
