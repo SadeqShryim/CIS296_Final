@@ -35,7 +35,9 @@ public class MyTicketsController {
             }
             return true;
         } catch (IOException e) {
-            statusLabel.setText("Could not load your tickets: " + e.getMessage());
+            if (Session.getConnection() != null && Session.getConnection().isConnected()) {
+                statusLabel.setText("Could not load your tickets: " + e.getMessage());
+            }
             return false;
         }
     }
@@ -67,7 +69,9 @@ public class MyTicketsController {
                 statusLabel.setText(ServerConnection.getErrorMessage(reply));
             }
         } catch (IOException e) {
-            statusLabel.setText("Could not cancel: " + e.getMessage());
+            if (Session.getConnection() != null && Session.getConnection().isConnected()) {
+                statusLabel.setText("Could not cancel: " + e.getMessage());
+            }
         }
     }
 

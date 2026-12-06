@@ -34,7 +34,9 @@ public class LoginController {
                 statusLabel.setText(ServerConnection.getErrorMessage(reply));
             }
         } catch (IOException e) {
-            statusLabel.setText("Could not log in: " + e.getMessage());
+            if (Session.getConnection() != null && Session.getConnection().isConnected()) {
+                statusLabel.setText("Could not log in: " + e.getMessage());
+            }
         }
     }
 
@@ -55,7 +57,9 @@ public class LoginController {
                 statusLabel.setText(ServerConnection.getErrorMessage(reply));
             }
         } catch (IOException e) {
-            statusLabel.setText("Could not register: " + e.getMessage());
+            if (Session.getConnection() != null && Session.getConnection().isConnected()) {
+                statusLabel.setText("Could not register: " + e.getMessage());
+            }
         }
     }
 }

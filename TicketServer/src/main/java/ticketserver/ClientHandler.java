@@ -8,6 +8,7 @@ import java.io.PrintWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 
 public class ClientHandler implements Runnable {
@@ -20,6 +21,7 @@ public class ClientHandler implements Runnable {
     private int userId = -1;
     private String username;
     private int viewingEventId = -1;
+    private List<Integer> heldSeatIds = new ArrayList<Integer>();
 
     public ClientHandler(Socket socket, int clientId, Database database, ClientRegistry registry) {
         this.socket = socket;
@@ -59,9 +61,30 @@ public class ClientHandler implements Runnable {
             reason = "connection lost (" + e.getMessage() + ")";
         } finally {
             registry.remove(this);
+            int releasedCount = 0;
+            try {
+                releasedCount = releaseAllHeldSeats();
+            } catch (SQLException e) {
+                log("could not release held seats on disconnect: " + e.getMessage());
+            }
             closeSocket();
-            log(reason + ", " + registry.count() + " client(s) connected");
+            log(reason + ", released " + releasedCount + " held seat(s), "
+                    + registry.count() + " client(s) connected");
         }
+    }
+
+    private int releaseAllHeldSeats() throws SQLException {
+        if (heldSeatIds.isEmpty()) {
+            return 0;
+        }
+        List<Integer> released = database.releaseHeldSeatsForUser(heldSeatIds, userId, clientId);
+        heldSeatIds.clear();
+        for (int i = 0; i < released.size(); i++) {
+            int seatId = released.get(i);
+            registry.broadcastSeatUpdate(seatId);
+            log("released held seat " + seatId);
+        }
+        return released.size();
     }
 
     public synchronized void sendMessage(String message) {
@@ -140,6 +163,9 @@ public class ClientHandler implements Runnable {
         if (id == -1) {
             return error("Wrong username or password");
         }
+        if (userId != -1) {
+            releaseAllHeldSeats();
+        }
         userId = id;
         username = parts[1];
         return Protocol.join(Protocol.OK, Protocol.LOGGED_IN, String.valueOf(userId), username);
@@ -182,7 +208,8 @@ public class ClientHandler implements Runnable {
         return Protocol.join(Protocol.SEATS, String.valueOf(eventId), list.toString());
     }
 
-    private String handleLogout() {
+    private String handleLogout() throws SQLException {
+        releaseAllHeldSeats();
         userId = -1;
         username = null;
         return Protocol.join(Protocol.OK, Protocol.LOGGED_OUT);
@@ -201,7 +228,7 @@ public class ClientHandler implements Runnable {
         } catch (NumberFormatException e) {
             return error("Seat id must be a number");
         }
-        int result = database.holdSeat(seatId, userId);
+        int result = database.holdSeat(seatId, userId, clientId);
         if (result == Database.HOLD_SEAT_NOT_FOUND) {
             return error("Seat not found");
         }
@@ -210,6 +237,7 @@ public class ClientHandler implements Runnable {
             return error("Seat is not available");
         }
         log("HOLD ok: seat " + seatId + " held by " + username + " for 2 minutes");
+        heldSeatIds.add(seatId);
         registry.broadcastSeatUpdate(seatId);
         return Protocol.join(Protocol.OK, Protocol.HELD, String.valueOf(seatId));
     }
@@ -239,6 +267,7 @@ public class ClientHandler implements Runnable {
             return error("You do not hold this seat");
         }
         log("RELEASE ok: seat " + seatId + " released by " + username);
+        heldSeatIds.remove(Integer.valueOf(seatId));
         registry.broadcastSeatUpdate(seatId);
         return Protocol.join(Protocol.OK, Protocol.RELEASED, String.valueOf(seatId));
     }
@@ -276,6 +305,7 @@ public class ClientHandler implements Runnable {
             return error("Your hold on this seat has expired");
         }
         log("BUY ok: seat " + seatId + " purchased by " + username);
+        heldSeatIds.remove(Integer.valueOf(seatId));
         registry.broadcastSeatUpdate(seatId);
         return Protocol.join(Protocol.OK, Protocol.SOLD, String.valueOf(seatId));
     }

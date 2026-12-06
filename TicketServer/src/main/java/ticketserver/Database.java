@@ -12,7 +12,9 @@ import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class Database {
     private static final String[] ROW_LABELS = {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"};
@@ -43,6 +45,7 @@ public class Database {
     public static final int CANCEL_NOT_ACTIVE = 4;
 
     private Connection connection;
+    private Map<Integer, Integer> holdOwners = new HashMap<Integer, Integer>();
 
     public Database(String path) throws SQLException {
         connection = DriverManager.getConnection("jdbc:sqlite:" + path);
@@ -243,7 +246,7 @@ public class Database {
         }
     }
 
-    public synchronized int holdSeat(int seatId, int userId) throws SQLException {
+    public synchronized int holdSeat(int seatId, int userId, int clientId) throws SQLException {
         String status = getSeatStatus(seatId);
         if (status == null) {
             return HOLD_SEAT_NOT_FOUND;
@@ -260,6 +263,7 @@ public class Database {
             statement.setInt(4, seatId);
             statement.executeUpdate();
         }
+        holdOwners.put(seatId, clientId);
         return HOLD_SUCCESS;
     }
 
@@ -354,6 +358,7 @@ public class Database {
             statement.setInt(2, seatId);
             statement.executeUpdate();
         }
+        holdOwners.remove(seatId);
     }
 
     private void insertOrder(int userId, int seatId, int priceCents, String purchasedAt) throws SQLException {
@@ -465,6 +470,35 @@ public class Database {
         return expiredSeats;
     }
 
+    public synchronized List<Integer> releaseHeldSeatsForUser(List<Integer> seatIds, int userId, int clientId) throws SQLException {
+        List<Integer> released = new ArrayList<Integer>();
+        for (int i = 0; i < seatIds.size(); i++) {
+            int seatId = seatIds.get(i);
+            Integer ownerClientId = holdOwners.get(seatId);
+            if (ownerClientId == null || ownerClientId.intValue() != clientId) {
+                continue;
+            }
+            String sql = "SELECT status, held_by_user_id FROM seats WHERE id = ?";
+            String status;
+            int heldBy;
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setInt(1, seatId);
+                try (ResultSet result = statement.executeQuery()) {
+                    if (!result.next()) {
+                        continue;
+                    }
+                    status = result.getString("status");
+                    heldBy = result.getInt("held_by_user_id");
+                }
+            }
+            if (status.equals(Protocol.HELD) && heldBy == userId) {
+                clearHold(seatId);
+                released.add(seatId);
+            }
+        }
+        return released;
+    }
+
     private String getSeatStatus(int seatId) throws SQLException {
         String sql = "SELECT status FROM seats WHERE id = ?";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -485,6 +519,7 @@ public class Database {
             statement.setInt(2, seatId);
             statement.executeUpdate();
         }
+        holdOwners.remove(seatId);
     }
 
     private String hashPassword(String password) {
