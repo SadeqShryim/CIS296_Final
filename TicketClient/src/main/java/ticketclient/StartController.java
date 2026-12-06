@@ -28,8 +28,9 @@ public class StartController {
         ServerConnection connection = new ServerConnection();
         try {
             connection.connect(host, Protocol.PORT);
-            connection.setConnectionLostListener(new ConnectionLostHandler());
+            connection.setConnectionLostListener(new ConnectionLostHandler(connection));
             Session.setConnection(connection);
+            connection.startListening();
             statusLabel.setText("Connected.");
             SceneSwitcher.switchTo("login-view.fxml");
         } catch (IOException e) {
@@ -42,8 +43,17 @@ public class StartController {
     }
 
     private static class ConnectionLostHandler implements ConnectionLostListener {
+        private ServerConnection owner;
+
+        private ConnectionLostHandler(ServerConnection owner) {
+            this.owner = owner;
+        }
+
         @Override
         public void onConnectionLost() {
+            if (Session.getConnection() != owner) {
+                return;
+            }
             Session.clearLoggedInUser();
             Session.setConnection(null);
             SceneSwitcher.switchTo("start-view.fxml");

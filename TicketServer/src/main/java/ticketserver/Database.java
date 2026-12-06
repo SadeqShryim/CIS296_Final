@@ -288,6 +288,7 @@ public class Database {
             return RELEASE_NOT_OWNER;
         }
         clearHold(seatId);
+        holdOwners.remove(seatId);
         return RELEASE_SUCCESS;
     }
 
@@ -331,6 +332,7 @@ public class Database {
             markSeatSold(seatId);
             insertOrder(userId, seatId, priceCents, now);
             connection.commit();
+            holdOwners.remove(seatId);
             return BUY_SUCCESS;
         } catch (SQLException e) {
             connection.rollback();
@@ -358,7 +360,6 @@ public class Database {
             statement.setInt(2, seatId);
             statement.executeUpdate();
         }
-        holdOwners.remove(seatId);
     }
 
     private void insertOrder(int userId, int seatId, int priceCents, String purchasedAt) throws SQLException {
@@ -427,6 +428,7 @@ public class Database {
             markOrderCancelled(orderId);
             clearHold(seatId);
             connection.commit();
+            holdOwners.remove(seatId);
             return CANCEL_SUCCESS;
         } catch (SQLException e) {
             connection.rollback();
@@ -465,7 +467,9 @@ public class Database {
             }
         }
         for (int i = 0; i < expiredSeats.size(); i++) {
-            clearHold(expiredSeats.get(i).getId());
+            int seatId = expiredSeats.get(i).getId();
+            clearHold(seatId);
+            holdOwners.remove(seatId);
         }
         return expiredSeats;
     }
@@ -493,6 +497,7 @@ public class Database {
             }
             if (status.equals(Protocol.HELD) && heldBy == userId) {
                 clearHold(seatId);
+                holdOwners.remove(seatId);
                 released.add(seatId);
             }
         }
@@ -519,7 +524,6 @@ public class Database {
             statement.setInt(2, seatId);
             statement.executeUpdate();
         }
-        holdOwners.remove(seatId);
     }
 
     private String hashPassword(String password) {

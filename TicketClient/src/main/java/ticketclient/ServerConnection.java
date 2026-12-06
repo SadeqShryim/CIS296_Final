@@ -26,7 +26,7 @@ public class ServerConnection {
     private LinkedBlockingQueue<String> replies = new LinkedBlockingQueue<String>();
     private SeatUpdateListener seatUpdateListener;
     private ConnectionLostListener connectionLostListener;
-    private boolean intentionalClose = false;
+    private volatile boolean intentionalClose = false;
     private boolean lostNotified = false;
 
     public void connect(String host, int port) throws IOException {
@@ -34,6 +34,9 @@ public class ServerConnection {
         socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MILLIS);
         in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
         out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
+    }
+
+    public void startListening() {
         Thread listenerThread = new Thread(new ServerListener());
         listenerThread.setDaemon(true);
         listenerThread.start();
@@ -81,6 +84,7 @@ public class ServerConnection {
         try {
             reply = replies.poll(REPLY_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
+            closeSocket();
             throw new IOException("Interrupted while waiting for the server");
         }
         if (reply == null) {
