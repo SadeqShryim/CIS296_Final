@@ -89,6 +89,54 @@ Plain text over TCP on port **8000**, one message per line. Fields are separated
 
 Seed data: two concerts by fictional artists, *Nova Lights: Midnight Echo Tour* at the Fox Theatre and *The Velvet Satellites Live* at The Fillmore Detroit.
 
+## How It Fits Together
+
+```
+JavaFX client 1 --+
+JavaFX client 2 --+-- TCP, port 8000 --> TicketServer --> tickets.db (SQLite)
+JavaFX client 3 --+                      one ClientHandler thread per client
+```
+
+Every client talks only to the server, never to the database or to another client. Each connection gets its own `ClientHandler` thread, and all of those threads share one `Database` object. Every method on `Database` that reads or changes a seat is `synchronized`, so only one thread can be inside it at a time. That is what stops two people from getting the same seat.
+
+## Race Test
+
+`RaceTest.java` (in `TicketServer`) proves a seat cannot be double-booked. It opens 3 connections as 3 different users, and all 3 send `HOLD` and then `BUY` for the same seats, in the same order, at the same time. It counts the replies, and it passes only if every seat was held once and bought once.
+
+The test buys every open seat of the event, so run it on a copy of the database, not on the real `tickets.db`:
+
+1. Copy `TicketServer/tickets.db` to somewhere else, for example `C:/temp/test-copy.db`.
+2. Start the server on the copy:
+
+   ```
+   cd TicketServer
+   mvn compile exec:java -Dexec.args="C:/temp/test-copy.db"
+   ```
+
+3. In a second terminal, run the test:
+
+   ```
+   cd TicketServer
+   java -cp target/classes ticketserver.RaceTest
+   ```
+
+   It uses event 1. To use another event, put its id at the end, for example `ticketserver.RaceTest 2`.
+
+Output from a run on Mon Dec 7:
+
+```
+3 clients are racing for the same 100 seats of event 1...
+race1: bought 35 seat(s), server rejected 65 hold(s) and 65 buy(s)
+race2: bought 33 seat(s), server rejected 67 hold(s) and 67 buy(s)
+race3: bought 32 seat(s), server rejected 68 hold(s) and 68 buy(s)
+Seats raced for: 100
+Seats held and bought exactly once: 100
+Seats the server now shows as SOLD: 100
+PASS: no seat was double-booked
+```
+
+All 3 clients asked for all 100 seats (300 holds and 300 buys), and the server let exactly 100 of each through. Afterwards the copy of the database had 100 orders for that event and no seat with more than one order.
+
 ## Progress Log
 
 | Day | Date | Who | What was done | Screenshot |
@@ -101,3 +149,4 @@ Seed data: two concerts by fictional artists, *Nova Lights: Midnight Echo Tour* 
 | 7 | Sat Dec 5 2026 | Sadeq | Live seat updates: the server now sends `SEAT_UPDATE` to every client viewing the same event whenever a seat is held, released, bought, or a hold expires (`ClientRegistry.broadcastSeatUpdate`). On the client, `ServerConnection` reads the socket on its own listener thread, gives normal replies back to the screen that asked, and passes seat updates to the seat map with `Platform.runLater`, so seats change color in every open window without refreshing. | |
 | 8 | Sun Dec 6 2026 | Mahdi | Disconnect cleanup and error popups: `ClientHandler` now tracks the seats each connection holds and releases them (`Database.releaseHeldSeatsForUser`) whenever that connection ends, for any reason, or on `LOGOUT`, broadcasting `SEAT_UPDATE` for each one so other clients see the seat reopen live. On the client, `ServerConnection.sendAndReceive` now times out instead of blocking forever, closes the connection on a timeout so a late reply can't be mistaken for a new one, and reports an unexpected disconnect exactly once through a `ConnectionLostListener`. JavaFX `Alert` popups now cover a server that's unreachable, a connection lost mid-session, and a seat taken by someone else (with the seat map refreshed and the seat never falsely marked as held locally); normal app shutdown and an already-reported disconnect don't trigger extra popups. | ![Day 8 disconnect](docs/screenshots/day08-disconnect.png) ![Day 8 server error](docs/screenshots/day08-server-error.png) ![Day 8 seat error](docs/screenshots/day08-seat-error.png) |
 | 8 | Sun Dec 6 2026 | Sadeq | Repo cleanup: removed the standalone console prototypes and IntelliJ module files from the repo root (`Events/`, `LoginPage/` and the loose `.java` files), so the repo only holds the two Maven projects the app is built from, `TicketServer/` and `TicketClient/`. | |
+| 9 | Mon Dec 7 2026 | Sadeq | Race test: added `RaceTest.java`, where 3 clients log in as different users and all try to hold and buy the same 100 seats at the same time. Every seat was sold exactly once and the other 200 holds and 200 buys were rejected, so no seat was double-booked (see the Race Test section). Also added a client/server diagram to the README. | |
