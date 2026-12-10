@@ -15,7 +15,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-public class SeatMapController implements SeatUpdateListener {
+public class SeatMapController {
     private static final int HOLD_SECONDS = 120;
     private static final String AVAILABLE_STYLE = "-fx-background-color: #8fd98f;";
     private static final String MY_HOLD_STYLE = "-fx-background-color: #f5e663;";
@@ -54,11 +54,10 @@ public class SeatMapController implements SeatUpdateListener {
             return;
         }
         eventNameLabel.setText(currentEvent.getName() + " - " + currentEvent.getVenue());
-        Session.getConnection().setSeatUpdateListener(this);
+        Session.getConnection().setSeatMapController(this);
         loadSeats();
     }
 
-    @Override
     public void onSeatUpdate(int eventId, int seatId, String status) {
         if (eventId != currentEvent.getId()) {
             return;
@@ -293,7 +292,7 @@ public class SeatMapController implements SeatUpdateListener {
     @FXML
     protected void onBackClick() {
         stopCountdown();
-        Session.getConnection().setSeatUpdateListener(null);
+        Session.getConnection().setSeatMapController(null);
         SceneSwitcher.switchTo("events-view.fxml");
     }
 }

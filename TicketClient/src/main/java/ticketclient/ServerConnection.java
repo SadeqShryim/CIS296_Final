@@ -24,7 +24,7 @@ public class ServerConnection {
     private BufferedReader in;
     private PrintWriter out;
     private LinkedBlockingQueue<String> replies = new LinkedBlockingQueue<String>();
-    private SeatUpdateListener seatUpdateListener;
+    private SeatMapController seatMapController;
     private ConnectionLostListener connectionLostListener;
     private volatile boolean intentionalClose = false;
     private boolean lostNotified = false;
@@ -63,8 +63,8 @@ public class ServerConnection {
         }
     }
 
-    public void setSeatUpdateListener(SeatUpdateListener listener) {
-        seatUpdateListener = listener;
+    public void setSeatMapController(SeatMapController controller) {
+        seatMapController = controller;
     }
 
     public void setConnectionLostListener(ConnectionLostListener listener) {
@@ -246,12 +246,12 @@ public class ServerConnection {
         @Override
         public void run() {
             String[] parts = Protocol.splitFields(message);
-            if (seatUpdateListener == null || parts.length != 4) {
+            if (seatMapController == null || parts.length != 4) {
                 return;
             }
             int eventId = Integer.parseInt(parts[1]);
             int seatId = Integer.parseInt(parts[2]);
-            seatUpdateListener.onSeatUpdate(eventId, seatId, parts[3]);
+            seatMapController.onSeatUpdate(eventId, seatId, parts[3]);
         }
     }
 }
