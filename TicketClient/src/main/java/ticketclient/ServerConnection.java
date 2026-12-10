@@ -127,7 +127,10 @@ public class ServerConnection {
             return events;
         }
         for (String item : parts[1].split(Protocol.LIST_SEPARATOR)) {
-            events.add(Event.fromProtocolString(item));
+            String[] fields = item.split(Protocol.ITEM_SEPARATOR);
+            int id = Integer.parseInt(fields[0]);
+            int priceCents = Integer.parseInt(fields[4]);
+            events.add(new Event(id, fields[1], fields[2], fields[3], priceCents));
         }
         return events;
     }
@@ -143,7 +146,10 @@ public class ServerConnection {
             return seats;
         }
         for (String item : parts[2].split(Protocol.LIST_SEPARATOR)) {
-            seats.add(Seat.fromProtocolString(eventId, item));
+            String[] fields = item.split(Protocol.ITEM_SEPARATOR);
+            int seatId = Integer.parseInt(fields[0]);
+            int seatNumber = Integer.parseInt(fields[2]);
+            seats.add(new Seat(seatId, eventId, fields[1], seatNumber, fields[3]));
         }
         return seats;
     }
@@ -168,7 +174,10 @@ public class ServerConnection {
         }
         try {
             for (String item : parts[1].split(Protocol.LIST_SEPARATOR)) {
-                orders.add(Order.fromProtocolString(item));
+                String[] fields = item.split(Protocol.ITEM_SEPARATOR);
+                int orderId = Integer.parseInt(fields[0]);
+                int priceCents = Integer.parseInt(fields[4]);
+                orders.add(new Order(orderId, fields[1], fields[2], fields[3], priceCents, fields[5], fields[6]));
             }
         } catch (RuntimeException e) {
             throw new IOException("Malformed order data from server", e);

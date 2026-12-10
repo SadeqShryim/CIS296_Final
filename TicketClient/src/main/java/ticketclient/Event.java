@@ -15,13 +15,6 @@ public class Event {
         this.priceCents = priceCents;
     }
 
-    public static Event fromProtocolString(String text) {
-        String[] fields = text.split(Protocol.ITEM_SEPARATOR);
-        int id = Integer.parseInt(fields[0]);
-        int priceCents = Integer.parseInt(fields[4]);
-        return new Event(id, fields[1], fields[2], fields[3], priceCents);
-    }
-
     public int getId() {
         return id;
     }

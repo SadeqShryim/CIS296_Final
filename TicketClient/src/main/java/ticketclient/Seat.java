@@ -15,13 +15,6 @@ public class Seat {
         this.status = status;
     }
 
-    public static Seat fromProtocolString(int eventId, String text) {
-        String[] fields = text.split(Protocol.ITEM_SEPARATOR);
-        int id = Integer.parseInt(fields[0]);
-        int seatNumber = Integer.parseInt(fields[2]);
-        return new Seat(id, eventId, fields[1], seatNumber, fields[3]);
-    }
-
     public int getId() {
         return id;
     }

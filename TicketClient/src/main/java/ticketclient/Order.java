@@ -20,13 +20,6 @@ public class Order {
         this.status = status;
     }
 
-    public static Order fromProtocolString(String text) {
-        String[] fields = text.split(Protocol.ITEM_SEPARATOR);
-        int id = Integer.parseInt(fields[0]);
-        int priceCents = Integer.parseInt(fields[4]);
-        return new Order(id, fields[1], fields[2], fields[3], priceCents, fields[5], fields[6]);
-    }
-
     public int getId() {
         return id;
     }
