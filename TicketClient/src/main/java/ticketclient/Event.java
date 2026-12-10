@@ -39,14 +39,6 @@ public class Event {
         return String.format("$%d.%02d", priceCents / 100, priceCents % 100);
     }
 
-    public String toProtocolString() {
-        return id + Protocol.ITEM_SEPARATOR
-                + name + Protocol.ITEM_SEPARATOR
-                + venue + Protocol.ITEM_SEPARATOR
-                + dateTime + Protocol.ITEM_SEPARATOR
-                + priceCents;
-    }
-
     @Override
     public String toString() {
         return name + " - " + venue + " - " + dateTime + " - " + getPriceText();

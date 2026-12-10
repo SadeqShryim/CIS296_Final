@@ -25,8 +25,7 @@ public class ServerConnection {
     private PrintWriter out;
     private LinkedBlockingQueue<String> replies = new LinkedBlockingQueue<String>();
     private SeatMapController seatMapController;
-    private ConnectionLostListener connectionLostListener;
-    private volatile boolean intentionalClose = false;
+    private boolean intentionalClose = false;
     private boolean lostNotified = false;
 
     public void connect(String host, int port) throws IOException {
@@ -47,7 +46,7 @@ public class ServerConnection {
     }
 
     public void close() {
-        intentionalClose = true;
+        markIntentionalClose();
         if (!isConnected()) {
             return;
         }
@@ -65,10 +64,6 @@ public class ServerConnection {
 
     public void setSeatMapController(SeatMapController controller) {
         seatMapController = controller;
-    }
-
-    public void setConnectionLostListener(ConnectionLostListener listener) {
-        connectionLostListener = listener;
     }
 
     public synchronized String sendAndReceive(String message) throws IOException {
@@ -197,6 +192,10 @@ public class ServerConnection {
         return reply;
     }
 
+    private synchronized void markIntentionalClose() {
+        intentionalClose = true;
+    }
+
     private synchronized boolean shouldNotifyConnectionLost() {
         if (intentionalClose || lostNotified) {
             return false;
@@ -223,7 +222,7 @@ public class ServerConnection {
             }
             closeSocket();
             replies.add(CONNECTION_LOST);
-            if (shouldNotifyConnectionLost() && connectionLostListener != null) {
+            if (shouldNotifyConnectionLost()) {
                 Platform.runLater(new ConnectionLostTask());
             }
         }
@@ -232,8 +231,18 @@ public class ServerConnection {
     private class ConnectionLostTask implements Runnable {
         @Override
         public void run() {
-            connectionLostListener.onConnectionLost();
+            showConnectionLost();
         }
+    }
+
+    private void showConnectionLost() {
+        if (Session.getConnection() != this) {
+            return;
+        }
+        Session.clearLoggedInUser();
+        Session.setConnection(null);
+        SceneSwitcher.switchTo("start-view.fxml");
+        ErrorDialog.show("Connection Lost", "The connection to the server was lost.");
     }
 
     private class SeatUpdateTask implements Runnable {

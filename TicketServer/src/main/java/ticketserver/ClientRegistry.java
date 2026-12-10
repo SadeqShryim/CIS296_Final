@@ -23,12 +23,6 @@ public class ClientRegistry {
         return clients.size();
     }
 
-    public void broadcast(String message) {
-        for (ClientHandler handler : clients.values()) {
-            handler.sendMessage(message);
-        }
-    }
-
     public synchronized void broadcastSeatUpdate(int seatId) {
         try {
             Seat seat = database.getSeat(seatId);

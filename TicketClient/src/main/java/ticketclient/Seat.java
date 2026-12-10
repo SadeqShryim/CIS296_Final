@@ -47,13 +47,6 @@ public class Seat {
         return status.equals(Protocol.AVAILABLE);
     }
 
-    public String toProtocolString() {
-        return id + Protocol.ITEM_SEPARATOR
-                + rowLabel + Protocol.ITEM_SEPARATOR
-                + seatNumber + Protocol.ITEM_SEPARATOR
-                + status;
-    }
-
     @Override
     public String toString() {
         return getLabel() + " (" + status + ")";
